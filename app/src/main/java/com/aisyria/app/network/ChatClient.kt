@@ -68,8 +68,10 @@ object ChatClient {
                     ?: return ChatOutcome.Error("استجابة فارغة من الخادم")
 
                 val full = StringBuilder()
+                val raw = StringBuilder()
                 while (!source.exhausted()) {
                     val line = source.readUtf8Line() ?: break
+                    raw.append(line).append('\n')
                     if (!line.startsWith("data:")) continue
                     val data = line.removePrefix("data:").trim()
                     if (data == "[DONE]") break
@@ -88,8 +90,25 @@ object ChatClient {
                     }
                 }
 
-                if (full.isEmpty()) ChatOutcome.Error("لم يصل نص من الخدمة. أعد المحاولة.")
-                else ChatOutcome.Success(full.toString())
+                if (full.isEmpty()) {
+                    val plain = try {
+                        JSONObject(raw.toString())
+                            .optJSONArray("choices")
+                            ?.optJSONObject(0)
+                            ?.optJSONObject("message")
+                            ?.optString("content")
+                            .orEmpty()
+                    } catch (e: Exception) { "" }
+
+                    if (plain.isNotBlank()) {
+                        onDelta(plain)
+                        ChatOutcome.Success(plain)
+                    } else {
+                        val fallback = githubModelsOnce(messages, apiKey, 1024)
+                        if (fallback is ChatOutcome.Success) fallback
+                        else ChatOutcome.Error("لم يصل نص من الخدمة. أعد المحاولة.")
+                    }
+                } else ChatOutcome.Success(full.toString())
             }
         } catch (e: IOException) {
             ChatOutcome.Error("تعذّر الاتصال بخدمة المحادثة. تحقق من الإنترنت.")
