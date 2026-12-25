@@ -26,7 +26,7 @@ object ChatClient {
         .build()
 
     private const val GH_MODELS_URL = "https://models.github.ai/inference/chat/completions"
-    private const val GH_MODEL = "gpt-4.1-nano"
+    private const val GH_MODEL = "gpt-4.1-mini"
     private const val POLL_BASE = "https://text.pollinations.ai"
 
     fun streamChat(messages: List<ChatMsg>, apiKey: String, onDelta: (String) -> Unit): ChatOutcome {
@@ -35,7 +35,7 @@ object ChatClient {
     }
 
     fun chatOnce(messages: List<ChatMsg>, apiKey: String, maxTokens: Int = 16): ChatOutcome {
-        return if (apiKey.isNotBlank()) githubModelsOnce(messages, apiKey, minOf(maxTokens, 256))
+        return if (apiKey.isNotBlank()) githubModelsOnce(messages, apiKey, minOf(maxTokens, 512))
         else pollinationsOnce(messages, maxTokens)
     }
 
@@ -91,7 +91,7 @@ object ChatClient {
                         onDelta(plain)
                         return ChatOutcome.Success(plain)
                     }
-                    return githubModelsOnce(messages, apiKey, 512)
+                    return githubModelsOnce(messages, apiKey, 768)
                 }
                 ChatOutcome.Success(full.toString())
             }
