@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,6 +37,7 @@ fun ChatScreen() {
 
     var input by remember { mutableStateOf("") }
     var showConversations by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(messages.size, streamingText.length) {
@@ -73,6 +75,9 @@ fun ChatScreen() {
                     }
                     IconButton(onClick = { vm.newChat() }) {
                         Icon(Icons.Default.Add, contentDescription = "محادثة جديدة")
+                    }
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = "الإعدادات")
                     }
                 }
             )
@@ -237,6 +242,10 @@ fun ChatScreen() {
                 }
             }
         }
+    }
+
+    if (showSettings) {
+        SettingsDialog(onDismiss = { showSettings = false })
     }
 }
 

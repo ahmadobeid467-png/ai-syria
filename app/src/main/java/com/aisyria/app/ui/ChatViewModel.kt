@@ -8,7 +8,8 @@ import com.aisyria.app.data.Conversation
 import com.aisyria.app.data.Message
 import com.aisyria.app.network.ChatMsg
 import com.aisyria.app.network.ChatOutcome
-import com.aisyria.app.network.PollinationsClient
+import com.aisyria.app.network.ChatClient
+import com.aisyria.app.util.SettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,7 +77,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 val payload = listOf(ChatMsg("system", SYSTEM_PROMPT)) + history
 
                 val outcome = withContext(Dispatchers.IO) {
-                    PollinationsClient.streamChat(payload) { delta ->
+                    ChatClient.streamChat(payload, SettingsStore.apiKey(getApplication<Application>())) { delta ->
                         streamingText.value = streamingText.value + delta
                     }
                 }
@@ -123,7 +124,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val start = System.currentTimeMillis()
             val outcome = withContext(Dispatchers.IO) {
-                PollinationsClient.chatOnce(listOf(ChatMsg("user", "قل: تم")), maxTokens = 8)
+                ChatClient.chatOnce(listOf(ChatMsg("user", "قل: تم")), SettingsStore.apiKey(getApplication<Application>()), maxTokens = 8)
             }
             val ms = System.currentTimeMillis() - start
             testResult.value = when (outcome) {
