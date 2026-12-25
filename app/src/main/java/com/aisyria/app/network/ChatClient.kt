@@ -26,7 +26,7 @@ object ChatClient {
         .build()
 
     private const val GH_MODELS_URL = "https://models.github.ai/inference/chat/completions"
-    private const val GH_MODEL = "gpt-4o-mini"
+    private const val GH_MODEL = "gpt-4.1-mini"
     private const val POLL_BASE = "https://text.pollinations.ai"
 
     fun streamChat(messages: List<ChatMsg>, apiKey: String, onDelta: (String) -> Unit): ChatOutcome {
@@ -44,13 +44,73 @@ object ChatClient {
         apiKey: String,
         onDelta: (String) -> Unit
     ): ChatOutcome {
-        val outcome = githubModelsOnce(messages, apiKey, 1024)
-        if (outcome is ChatOutcome.Success && outcome.text.isNotBlank()) {
-            onDelta(outcome.text)
+        val body = JSONObject().apply {
+            put("model", GH_MODEL)
+            put("stream", true)
+            put("messages", messages.toJson())
+        }.toString()
+
+        val request = Request.Builder()
+            .url(GH_MODELS_URL)
+            .header("Authorization", "Bearer $apiKey")
+            .header("Accept", "text/event-stream")
+            .post(body.toRequestBody(jsonType))
+            .build()
+
+        return try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val text = response.body?.string().orEmpty()
+                    return ChatOutcome.Error(githubError(response.code, text))
+                }
+
+                val source = response.body?.source()
+                    ?: return ChatOutcome.Error("استجابة فارغة من الخادم")
+
+                val full = StringBuilder()
+                val raw = StringBuilder()
+                while (!source.exhausted()) {
+                    val line = source.readUtf8Line() ?: break
+                    raw.append(line).append('\n')
+
+                    if (line.startsWith("data:")) {
+                        val data = line.removePrefix("data:").trim()
+                        if (data == "[DONE]") break
+                        if (data.isEmpty()) continue
+                        val delta = extractDelta(data)
+                        if (delta.isNotEmpty()) {
+                            full.append(delta)
+                            onDelta(delta)
+                        }
+                    }
+                }
+
+                if (full.isEmpty()) {
+                    val plain = extractDelta(raw.toString())
+                    if (plain.isNotBlank()) {
+                        onDelta(plain)
+                        return ChatOutcome.Success(plain)
+                    }
+                    return githubModelsOnce(messages, apiKey, 1024)
+                }
+                ChatOutcome.Success(full.toString())
+            }
+        } catch (e: IOException) {
+            ChatOutcome.Error("تعذّر الاتصال بخدمة المحادثة. تحقق من الإنترنت.")
+        } catch (e: Exception) {
+            ChatOutcome.Error("خطأ غير متوقع: ${e.message ?: "غير معروف"}")
         }
-        return outcome
     }
 
+    private fun extractDelta(data: String): String {
+        return try {
+            val obj = JSONObject(data)
+            val choice = obj.optJSONArray("choices")?.optJSONObject(0)
+            val d = choice?.optJSONObject("delta")?.optString("content").orEmpty()
+            if (d.isNotEmpty()) d
+            else choice?.optJSONObject("message")?.optString("content").orEmpty()
+        } catch (e: Exception) { "" }
+    }
     private fun githubModelsOnce(messages: List<ChatMsg>, apiKey: String, maxTokens: Int): ChatOutcome {
         val body = JSONObject().apply {
             put("model", GH_MODEL)
