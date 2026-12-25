@@ -117,12 +117,16 @@ object ChatClient {
                 val text = response.body?.string().orEmpty()
                 if (!response.isSuccessful) return ChatOutcome.Error(githubError(response.code, text))
 
-                val content = JSONObject(text)
-                    .optJSONArray("choices")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("message")
-                    ?.optString("content")
-                    .orEmpty()
+                val content = try {
+                    JSONObject(text)
+                        .optJSONArray("choices")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("message")
+                        ?.optString("content")
+                        .orEmpty()
+                } catch (e: Exception) {
+                    text.trim()
+                }
 
                 if (content.isBlank()) ChatOutcome.Error("لم يصل نص من الخدمة. أعد المحاولة.")
                 else ChatOutcome.Success(content)
@@ -222,12 +226,16 @@ object ChatClient {
                     return ChatOutcome.Error(pollError(response.code, text), retry)
                 }
 
-                val content = JSONObject(text)
-                    .optJSONArray("choices")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("message")
-                    ?.optString("content")
-                    .orEmpty()
+                val content = try {
+                    JSONObject(text)
+                        .optJSONArray("choices")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("message")
+                        ?.optString("content")
+                        .orEmpty()
+                } catch (e: Exception) {
+                    text.trim()
+                }
 
                 if (content.isBlank()) ChatOutcome.Error("لم يصل نص من الخدمة. أعد المحاولة.")
                 else ChatOutcome.Success(content)
