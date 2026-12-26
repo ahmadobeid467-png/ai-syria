@@ -7,7 +7,13 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import com.aisyria.app.util.GoogleTts
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aisyria.app.network.ChatClient
@@ -37,8 +43,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
     data class VoiceMsg(val role: String, val text: String)
 
     private var recognizer: SpeechRecognizer? = null
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    private var mediaPlayer: MediaPlayer? = null
 
     private var continuous = false
     private var busy = false
@@ -46,28 +51,9 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
     private var speakJob: Job? = null
 
     init {
-        tts = TextToSpeech(application) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val locales = listOf("ar-SY", "ar-SA", "ar-EG", "ar")
-                var found = false
-                for (tag in locales) {
-                    val r = tts?.setLanguage(Locale.forLanguageTag(tag)) ?: TextToSpeech.LANG_NOT_SUPPORTED
-                    if (r >= TextToSpeech.LANG_AVAILABLE) { found = true; break }
-                }
-                ttsReady = found
-                if (!found) ttsAvailable.value = false
-                tts?.setSpeechRate(0.95f)
-                tts?.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-            } else {
-                ttsAvailable.value = false
-            }
-        }
+        ttsAvailable.value = true
     }
+
 
     fun startContinuous() {
         continuous = true
@@ -79,14 +65,13 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
         continuous = false
         speakJob?.cancel()
         recognizer?.cancel()
-        tts?.stop()
         state.value = State.IDLE
         partial.value = ""
     }
 
     fun toggleMute() {
         muted.value = !muted.value
-        if (muted.value) tts?.stop()
+        if (muted.value) stopMedia()
     }
 
     private fun startListeningNow() {
@@ -124,8 +109,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
             // مقاطعة: بمجرد ما يبدأ المستخدم يحكي
             if (state.value == State.SPEAKING || speakJob?.isActive == true) {
                 speakJob?.cancel()
-                tts?.stop()
-                state.value = State.LISTENING
+                        state.value = State.LISTENING
             }
         }
         override fun onRmsChanged(rmsdB: Float) {}
@@ -222,7 +206,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun speak(text: String) {
-        if (muted.value || !ttsReady) {
+        if (muted.value) {
             busy = false
             state.value = State.IDLE
             if (continuous) {
@@ -232,24 +216,27 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         state.value = State.SPEAKING
-        val clean = text.replace(Regex("[\\*#_`>\\-]{1,}"), "").trim()
-
         speakJob?.cancel()
         speakJob = viewModelScope.launch {
-            val done = CompletableDeferred<Boolean>()
-            val listenerTts = TextToSpeech.OnUtteranceCompletedListener { done.complete(true) }
-            try {
-                tts?.setOnUtteranceCompletedListener(listenerTts)
-            } catch (_: Throwable) {}
-            tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ai_syria_live")
-
-            // انتظر انتهاء الكلام (حد أقصى حسب طول النص)
-            val maxWait = (clean.length * 80L).coerceIn(3000L, 30000L)
-            val finished = withTimeoutOrNull(maxWait) { done.await() } ?: false
-            if (!finished) {
-                // احتياط: انتظر كامل المدة
-                delay(800)
+            val chunks = GoogleTts.splitText(text)
+            val cacheDir = File(getApplication<Application>().cacheDir, "tts")
+            if (chunks.isEmpty()) {
+                busy = false
+                state.value = State.IDLE
+                if (continuous) { delay(200); startListeningNow() }
+                return@launch
             }
+
+            var allFailed = true
+            for (chunk in chunks) {
+                if (!speakJob?.isActive!!) return@launch
+                val mp3 = withContext(Dispatchers.IO) { GoogleTts.download(chunk, cacheDir) }
+                if (mp3 == null) continue
+                allFailed = false
+                playFileAndWait(mp3)
+            }
+
+            if (allFailed) error.value = "تعذّر تشغيل الصوت. تحقق من الاتصال."
 
             if (state.value == State.SPEAKING) {
                 busy = false
@@ -263,10 +250,47 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private suspend fun playFileAndWait(file: File) {
+        suspendCoroutine<Unit> { cont ->
+            try {
+                stopMedia()
+                val mp = MediaPlayer().apply {
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    setDataSource(file.absolutePath)
+                    setOnCompletionListener {
+                        try { cont.resume(Unit) } catch (_: Throwable) {}
+                    }
+                    setOnErrorListener { _, _, _ ->
+                        try { cont.resume(Unit) } catch (_: Throwable) {}
+                        true
+                    }
+                    prepare()
+                    start()
+                }
+                mediaPlayer = mp
+            } catch (e: Exception) {
+                try { cont.resume(Unit) } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    private fun stopMedia() {
+        try {
+            mediaPlayer?.stop()
+            mediaPlayer?.release()
+        } catch (_: Throwable) {}
+        mediaPlayer = null
+    }
+
     override fun onCleared() {
         continuous = false
         recognizer?.destroy()
-        tts?.shutdown()
+        stopMedia()
         super.onCleared()
     }
 
