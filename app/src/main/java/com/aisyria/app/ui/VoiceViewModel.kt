@@ -24,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -242,7 +243,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
 
             var allFailed = true
             for (chunk in chunks) {
-                if (!speakJob?.isActive!!) return@launch
+                if (!isActive) return@launch
                 val mp3 = withContext(Dispatchers.IO) { GoogleTts.download(chunk, cacheDir) }
                 if (mp3 == null) continue
                 allFailed = false
