@@ -14,6 +14,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,6 +41,7 @@ fun ChatScreen() {
     var input by remember { mutableStateOf("") }
     var showConversations by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showVoice by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(messages.size, streamingText.length) {
@@ -78,6 +82,9 @@ fun ChatScreen() {
                     }
                     IconButton(onClick = { showSettings = true }) {
                         Icon(Icons.Default.Settings, contentDescription = "الإعدادات")
+                    }
+                    IconButton(onClick = { showVoice = true }) {
+                        Icon(Icons.Default.Mic, contentDescription = "محادثة صوتية")
                     }
                 }
             )
@@ -246,6 +253,20 @@ fun ChatScreen() {
 
     if (showSettings) {
         SettingsDialog(onDismiss = { showSettings = false })
+    }
+
+    if (showVoice) {
+        Dialog(
+            onDismissRequest = { showVoice = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                VoiceScreen(onClose = { showVoice = false })
+            }
+        }
     }
 }
 
