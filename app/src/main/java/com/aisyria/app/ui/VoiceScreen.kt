@@ -6,29 +6,28 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -39,11 +38,9 @@ fun VoiceScreen(onClose: () -> Unit) {
     val context = LocalContext.current
 
     val state by vm.state.collectAsState()
-    val partial by vm.partial.collectAsState()
-    val lastRecognized by vm.lastRecognized.collectAsState()
     val error by vm.error.collectAsState()
     val muted by vm.muted.collectAsState()
-    val ttsAvailable by vm.ttsAvailable.collectAsState()
+    val lastRecognized by vm.lastRecognized.collectAsState()
 
     var started by remember { mutableStateOf(false) }
     var permissionGranted by remember {
@@ -66,236 +63,234 @@ fun VoiceScreen(onClose: () -> Unit) {
     }
 
     DisposableEffect(Unit) {
-        onDispose {
-            vm.stopAll()
-        }
+        onDispose { vm.stopAll() }
     }
 
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.White)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+                .align(Alignment.TopCenter),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircleBtn(
+                icon = Icons.Default.Tune,
+                onClick = { vm.testTts() },
+                bg = Color(0xFFF5F5F5),
+                tint = Color.Black
+            )
+            CircleBtn(
+                icon = Icons.Default.Menu,
+                onClick = { vm.stopAll(); onClose() },
+                bg = Color(0xFFF5F5F5),
+                tint = Color.Black
+            )
+        }
 
-    // حركة الدائرة
-    val infinite = rememberInfiniteTransition(label = "pulse")
-    val pulse by infinite.animateFloat(
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            VoiceOrb(
+                state = state,
+                onClick = {
+                    if (!started) {
+                        if (permissionGranted) {
+                            started = true
+                            vm.startContinuous()
+                        } else {
+                            launcher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    } else if (state == VoiceViewModel.State.LISTENING) {
+                        vm.stopAll()
+                        started = false
+                    }
+                }
+            )
+
+            Spacer(Modifier.height(20.dp))
+
+            Text(
+                text = when {
+                    !started -> "اضغط للمحادثة"
+                    state == VoiceViewModel.State.LISTENING -> "أسمعك…"
+                    state == VoiceViewModel.State.THINKING -> "يفكّر…"
+                    state == VoiceViewModel.State.SPEAKING -> "يتحدث…"
+                    else -> "اضغط للمحادثة"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color(0xFF666666)
+            )
+
+            if (lastRecognized.isNotBlank() && state != VoiceViewModel.State.LISTENING) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "سمعت: $lastRecognized",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFAAAAAA)
+                )
+            }
+
+            error?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFD32F2F)
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CircleBtn(
+                icon = Icons.Default.Close,
+                onClick = { vm.stopAll(); onClose() },
+                bg = Color.Black,
+                tint = Color.White,
+                size = 48.dp
+            )
+
+            CircleBtn(
+                icon = if (muted) Icons.Default.MicOff else Icons.Default.Mic,
+                onClick = { vm.toggleMute() },
+                bg = Color(0xFFF5F5F5),
+                tint = Color.Black,
+                size = 48.dp
+            )
+
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xFFF5F5F5)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "اسأل AI Syria...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFF888888)
+                    )
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = null,
+                        tint = Color.Black
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceOrb(
+    state: VoiceViewModel.State,
+    onClick: () -> Unit
+) {
+    val infinite = rememberInfiniteTransition(label = "orb")
+
+    val pulseScale by infinite.animateFloat(
         initialValue = 1f,
-        targetValue = 1.12f,
+        targetValue = if (state == VoiceViewModel.State.IDLE) 1f else 1.06f,
         animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = FastOutSlowInEasing),
+            animation = tween(
+                durationMillis = when (state) {
+                    VoiceViewModel.State.LISTENING -> 1200
+                    VoiceViewModel.State.SPEAKING -> 800
+                    VoiceViewModel.State.THINKING -> 1500
+                    else -> 3000
+                },
+                easing = FastOutSlowInEasing
+            ),
             repeatMode = RepeatMode.Reverse
         ),
         label = "scale"
     )
 
-    val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
+    val colors = when (state) {
+        VoiceViewModel.State.LISTENING -> listOf(
+            Color.White.copy(alpha = 0.55f),
+            Color(0xFFBBDEFB),
+            Color(0xFF64B5F6),
+            Color(0xFF1E88E5)
+        )
+        VoiceViewModel.State.THINKING -> listOf(
+            Color.White.copy(alpha = 0.7f),
+            Color(0xFFDCE8F5),
+            Color(0xFF90CAF9),
+            Color(0xFF42A5F5)
+        )
+        VoiceViewModel.State.SPEAKING -> listOf(
+            Color.White.copy(alpha = 0.45f),
+            Color(0xFFD1C4E9),
+            Color(0xFF7E57C2),
+            Color(0xFF5E35B1)
+        )
+        else -> listOf(
+            Color.White.copy(alpha = 0.75f),
+            Color(0xFFF0F4F8),
+            Color(0xFFE1EAF5),
+            Color(0xFFC5D9EC)
+        )
+    }
 
-    Column(
+    Box(
         modifier = Modifier
-            .fillMaxSize()
+            .size(260.dp)
+            .scale(pulseScale)
+            .clip(CircleShape)
             .background(
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.0f to colors[0],
+                        0.35f to colors[1],
+                        0.72f to colors[2],
+                        1.0f to colors[3]
                     )
                 )
             )
+            .clickable(onClick = onClick)
+    )
+}
+
+@Composable
+private fun CircleBtn(
+    icon: ImageVector,
+    onClick: () -> Unit,
+    bg: Color,
+    tint: Color,
+    size: Dp = 44.dp
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        // رأس: إنهاء
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.End
-        ) {
-            IconButton(
-                onClick = {
-                    vm.stopAll()
-                    onClose()
-                }
-            ) {
-                Icon(Icons.Default.CallEnd, contentDescription = "إنهاء", tint = secondary)
-            }
-        }
-
-        // الدائرة الوسطى + الحالة
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(contentAlignment = Alignment.Center) {
-                    // هالة
-                    Box(
-                        modifier = Modifier
-                            .size(220.dp)
-                            .scale(if (state == VoiceViewModel.State.IDLE) 1f else pulse)
-                            .clip(CircleShape)
-                            .background(
-                                when (state) {
-                                    VoiceViewModel.State.LISTENING -> primary.copy(alpha = 0.25f)
-                                    VoiceViewModel.State.THINKING -> Color(0xFF1E88E5).copy(alpha = 0.22f)
-                                    VoiceViewModel.State.SPEAKING -> secondary.copy(alpha = 0.25f)
-                                    else -> primary.copy(alpha = 0.10f)
-                                }
-                            )
-                    )
-
-                    // الدائرة الكبيرة — زر
-                    Box(
-                        modifier = Modifier
-                            .size(150.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(
-                                        when (state) {
-                                            VoiceViewModel.State.LISTENING -> primary
-                                            VoiceViewModel.State.THINKING -> Color(0xFF1E88E5)
-                                            VoiceViewModel.State.SPEAKING -> secondary
-                                            else -> primary.copy(alpha = 0.75f)
-                                        },
-                                        when (state) {
-                                            VoiceViewModel.State.LISTENING -> primary.copy(alpha = 0.7f)
-                                            VoiceViewModel.State.THINKING -> Color(0xFF1565C0)
-                                            VoiceViewModel.State.SPEAKING -> secondary.copy(alpha = 0.7f)
-                                            else -> primary.copy(alpha = 0.5f)
-                                        }
-                                    )
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (muted) Icons.Default.MicOff else Icons.Default.Mic,
-                            contentDescription = "الميكروفون",
-                            tint = Color.White,
-                            modifier = Modifier.size(64.dp)
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(24.dp))
-
-                Text(
-                    text = when {
-                        !started -> "اضغط للمحادثة"
-                        state == VoiceViewModel.State.LISTENING -> "أسمعك…"
-                        state == VoiceViewModel.State.THINKING -> "يفكّر…"
-                        state == VoiceViewModel.State.SPEAKING -> "يتحدث…"
-                        else -> "اضغط للمحادثة"
-                    },
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = when (state) {
-                        VoiceViewModel.State.THINKING -> Color(0xFF1E88E5)
-                        VoiceViewModel.State.SPEAKING -> secondary
-                        else -> primary
-                    }
-                )
-
-
-                if (!started) {
-                    Spacer(Modifier.height(16.dp))
-                    Button(
-                        onClick = {
-                            if (permissionGranted) {
-                                started = true
-                                vm.startContinuous()
-                            } else {
-                                launcher.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        }
-                    ) {
-                        Text("ابدأ المحادثة")
-                    }
-                }
-
-                if (state == VoiceViewModel.State.LISTENING && partial.isNotBlank()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = partial,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        maxLines = 3,
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
-                }
-
-                if (lastRecognized.isNotBlank() && state != VoiceViewModel.State.LISTENING) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "سمعت: " + lastRecognized,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
-                }
-
-                error?.let {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        it,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
-                }
-
-                if (!ttsAvailable) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "صوت الرد غير متوفر بالعربية. ثبّت حزمة صوت Google.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
-                }
-            }
-        }
-
-        // زر اختبار الصوت
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.Center
-        ) {
-            TextButton(onClick = { vm.testTts() }) {
-                Text("اختبار الصوت")
-            }
-        }
-
-        // أزرار سفلية
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
-        ) {
-            OutlinedIconButton(
-                onClick = { vm.toggleMute() },
-                modifier = Modifier.size(64.dp)
-            ) {
-                Icon(
-                    if (muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                    contentDescription = "كتم"
-                )
-            }
-
-            if (started) {
-                FilledIconButton(
-                    onClick = { vm.stopAll(); started = false },
-                    modifier = Modifier.size(64.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = secondary
-                    )
-                ) {
-                    Icon(Icons.Default.CallEnd, contentDescription = "إنهاء")
-                }
-            }
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(size * 0.5f)
+        )
     }
 }
