@@ -128,19 +128,24 @@ object ChatClient {
                 val text = response.body?.string().orEmpty()
                 if (!response.isSuccessful) return ChatOutcome.Error(githubError(response.code, text))
 
-                val content = try {
+                val msg = try {
                     JSONObject(text)
                         .optJSONArray("choices")
                         ?.optJSONObject(0)
                         ?.optJSONObject("message")
-                        ?.optString("content")
-                        .orEmpty()
-                } catch (e: Exception) {
-                    text.trim()
+                } catch (e: Exception) { null }
+
+                val content = when {
+                    msg == null -> ""
+                    msg.isNull("content") -> ""
+                    else -> msg.optString("content").trim()
                 }
 
-                if (content.isBlank()) ChatOutcome.Error("لم يصل نص من الخدمة. أعد المحاولة.")
-                else ChatOutcome.Success(content)
+                if (content.isBlank() || content == "null") {
+                    ChatOutcome.Error("لم يصل نص من الخدمة. أعد المحاولة.")
+                } else {
+                    ChatOutcome.Success(content)
+                }
             }
         } catch (e: IOException) {
             ChatOutcome.Error("تعذّر الاتصال بخدمة المحادثة. تحقق من الإنترنت.")
@@ -183,19 +188,24 @@ object ChatClient {
                     return ChatOutcome.Error(pollError(response.code, text), retry)
                 }
 
-                val content = try {
+                val msg = try {
                     JSONObject(text)
                         .optJSONArray("choices")
                         ?.optJSONObject(0)
                         ?.optJSONObject("message")
-                        ?.optString("content")
-                        .orEmpty()
-                } catch (e: Exception) {
-                    text.trim()
+                } catch (e: Exception) { null }
+
+                val content = when {
+                    msg == null -> ""
+                    msg.isNull("content") -> ""
+                    else -> msg.optString("content").trim()
                 }
 
-                if (content.isBlank()) ChatOutcome.Error("لم يصل نص من الخدمة. أعد المحاولة.")
-                else ChatOutcome.Success(content)
+                if (content.isBlank() || content == "null") {
+                    ChatOutcome.Error("لم يصل نص من الخدمة. أعد المحاولة.")
+                } else {
+                    ChatOutcome.Success(content)
+                }
             }
         } catch (e: IOException) {
             ChatOutcome.Error("تعذّر الاتصال بخدمة المحادثة. تحقق من الإنترنت.")

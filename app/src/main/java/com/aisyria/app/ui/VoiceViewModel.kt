@@ -228,8 +228,15 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
 
             val payload = listOf(ChatMsg("system", SYSTEM_PROMPT)) + history
 
-            val outcome = withContext(Dispatchers.IO) {
+            var outcome = withContext(Dispatchers.IO) {
                 ChatClient.chatOnce(payload, apiKey = "", maxTokens = 300)
+            }
+
+            if (outcome is ChatOutcome.Error && outcome.message.contains("لم يصل نص")) {
+                delay(700)
+                outcome = withContext(Dispatchers.IO) {
+                    ChatClient.chatOnce(payload, apiKey = "", maxTokens = 300)
+                }
             }
 
             when (outcome) {
