@@ -27,7 +27,7 @@ object ChatClient {
 
     private const val GH_MODELS_URL = "https://models.github.ai/inference/chat/completions"
     private const val GH_MODEL = "gpt-4.1-mini"
-    private const val POLL_BASE = "https://text.pollinations.ai"
+    private const val POLL_BASE = "https://api.kilo.ai/api/gateway"
 
     fun streamChat(messages: List<ChatMsg>, apiKey: String, onDelta: (String) -> Unit): ChatOutcome {
         return pollinationsStream(messages, apiKey, onDelta)
@@ -158,75 +158,21 @@ object ChatClient {
     }
 
     private fun pollinationsStream(messages: List<ChatMsg>, apiKey: String, onDelta: (String) -> Unit): ChatOutcome {
-        val body = JSONObject().apply {
-            put("model", "openai")
-            put("stream", true)
-            put("private", true)
-            put("messages", messages.toJson())
-        }.toString()
-
-        val rb = Request.Builder()
-            .url("$POLL_BASE/openai")
-            .header("Accept", "text/event-stream")
-            .header("Referer", "https://aisyria.app")
-        if (apiKey.isNotBlank()) rb.header("Authorization", "Bearer $apiKey")
-        val request = rb.post(body.toRequestBody(jsonType)).build()
-
-        return try {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    val text = response.body?.string().orEmpty()
-                    val retry = response.header("Retry-After")?.toLongOrNull() ?: 0L
-                    return ChatOutcome.Error(pollError(response.code, text), retry)
-                }
-
-                val source = response.body?.source()
-                    ?: return ChatOutcome.Error("استجابة فارغة من الخادم")
-
-                val full = StringBuilder()
-                while (!source.exhausted()) {
-                    val line = source.readUtf8Line() ?: break
-                    if (!line.startsWith("data:")) continue
-                    val data = line.removePrefix("data:").trim()
-                    if (data == "[DONE]") break
-                    if (data.isEmpty()) continue
-
-                    val delta = JSONObject(data)
-                        .optJSONArray("choices")
-                        ?.optJSONObject(0)
-                        ?.optJSONObject("delta")
-                        ?.optString("content")
-                        .orEmpty()
-
-                    if (delta.isNotEmpty()) {
-                        full.append(delta)
-                        onDelta(delta)
-                    }
-                }
-
-                if (full.isEmpty()) ChatOutcome.Error("لم يصل نص من الخدمة. أعد المحاولة.")
-                else ChatOutcome.Success(full.toString())
-            }
-        } catch (e: IOException) {
-            ChatOutcome.Error("تعذّر الاتصال بخدمة المحادثة. تحقق من الإنترنت.")
-        } catch (e: Exception) {
-            ChatOutcome.Error("خطأ غير متوقع: ${e.message ?: "غير معروف"}")
-        }
+        val outcome = pollinationsOnce(messages, apiKey, 1024)
+        if (outcome is ChatOutcome.Success) onDelta(outcome.text)
+        return outcome
     }
 
     private fun pollinationsOnce(messages: List<ChatMsg>, apiKey: String, maxTokens: Int): ChatOutcome {
         val body = JSONObject().apply {
-            put("model", "openai")
+            put("model", "kilo-auto/free")
             put("stream", false)
-            put("private", true)
             put("max_tokens", maxTokens)
             put("messages", messages.toJson())
         }.toString()
 
         val rb = Request.Builder()
-            .url("$POLL_BASE/openai")
-            .header("Referer", "https://aisyria.app")
-        if (apiKey.isNotBlank()) rb.header("Authorization", "Bearer $apiKey")
+            .url("$POLL_BASE/chat/completions")
         val request = rb.post(body.toRequestBody(jsonType)).build()
 
         return try {
