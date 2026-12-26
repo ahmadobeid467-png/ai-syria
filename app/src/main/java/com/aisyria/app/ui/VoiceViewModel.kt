@@ -39,6 +39,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
     val muted = MutableStateFlow(false)
     val ttsAvailable = MutableStateFlow(true)
     val messages = MutableStateFlow<List<VoiceMsg>>(emptyList())
+    val lastRecognized = MutableStateFlow("")
 
     data class VoiceMsg(val role: String, val text: String)
 
@@ -48,6 +49,8 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
     private var continuous = false
     private var busy = false
     private var lastHandled = ""
+    private var lastPartial: String = ""
+    private var partialTimer: Job? = null
     private var speakJob: Job? = null
 
     init {
@@ -81,6 +84,9 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
     fun stopAll() {
         continuous = false
         speakJob?.cancel()
+        partialTimer?.cancel()
+        partialTimer = null
+        lastPartial = ""
         recognizer?.cancel()
         state.value = State.IDLE
         partial.value = ""
@@ -95,6 +101,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
         if (busy || !continuous) return
         error.value = null
         partial.value = ""
+        lastPartial = ""
 
         if (!SpeechRecognizer.isRecognitionAvailable(getApplication<Application>())) {
             error.value = "التعرف على الكلام غير متوفر على هذا الجهاز."
@@ -132,15 +139,25 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
         override fun onEndOfSpeech() {}
 
         override fun onError(errorCode: Int) {
+            partialTimer?.cancel()
+            val fallback = lastPartial.trim()
             partial.value = ""
+            lastPartial = ""
             if (!continuous) return
+            if ((errorCode == SpeechRecognizer.ERROR_NO_MATCH ||
+                    errorCode == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) &&
+                fallback.length >= 2) {
+                lastRecognized.value = fallback
+                lastHandled = fallback
+                handleUtterance(fallback)
+                return
+            }
             val retryable = errorCode == SpeechRecognizer.ERROR_NO_MATCH ||
                 errorCode == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
                 errorCode == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
                 errorCode == SpeechRecognizer.ERROR_NETWORK ||
                 errorCode == SpeechRecognizer.ERROR_NETWORK_TIMEOUT
             if (retryable) {
-                // إعادة تشغيل تلقائي — استمع من جديد
                 viewModelScope.launch {
                     delay(300)
                     startListeningNow()
@@ -157,16 +174,29 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
                 .orEmpty()
-            if (text.isNotEmpty()) partial.value = text
+            if (text.isNotEmpty()) {
+                partial.value = text
+                lastPartial = text
+                partialTimer?.cancel()
+                partialTimer = viewModelScope.launch {
+                    delay(1800)
+                    if (state.value == State.LISTENING) {
+                        recognizer?.stopListening()
+                    }
+                }
+            }
         }
 
         override fun onResults(results: Bundle?) {
-            partial.value = ""
-            val text = results
+            partialTimer?.cancel()
+            val fromResults = results
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
                 ?.trim()
                 .orEmpty()
+            val text = fromResults.ifBlank { lastPartial }.trim()
+            partial.value = ""
+            lastPartial = ""
             if (text.isBlank() || text == lastHandled) {
                 if (continuous) {
                     viewModelScope.launch {
@@ -176,6 +206,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 return
             }
+            lastRecognized.value = text
             lastHandled = text
             handleUtterance(text)
         }
