@@ -60,6 +60,23 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
         startListeningNow()
     }
 
+    fun testTts() {
+        viewModelScope.launch {
+            val cache = File(getApplication<Application>().cacheDir, "tts_test")
+            val f = withContext(Dispatchers.IO) {
+                GoogleTts.download("مرحبا، أنا AI Syria. الصوت شغال.", cache)
+            }
+            if (f == null) {
+                error.value = "تعذّر تنزيل الصوت — تحقق من الاتصال."
+            } else {
+                error.value = null
+                state.value = State.SPEAKING
+                playFileAndWait(f)
+                state.value = State.IDLE
+            }
+        }
+    }
+
     fun stopAll() {
         continuous = false
         speakJob?.cancel()
@@ -212,7 +229,6 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        state.value = State.SPEAKING
         speakJob?.cancel()
         speakJob = viewModelScope.launch {
             val chunks = GoogleTts.splitText(text)
@@ -230,6 +246,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
                 val mp3 = withContext(Dispatchers.IO) { GoogleTts.download(chunk, cacheDir) }
                 if (mp3 == null) continue
                 allFailed = false
+                state.value = State.SPEAKING
                 playFileAndWait(mp3)
             }
 

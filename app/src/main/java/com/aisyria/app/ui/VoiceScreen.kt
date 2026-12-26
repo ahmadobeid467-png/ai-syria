@@ -199,16 +199,6 @@ fun VoiceScreen(onClose: () -> Unit) {
                     }
                 )
 
-                if (state == VoiceViewModel.State.LISTENING && partial.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        partial,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
-                }
 
                 if (!started) {
                     Spacer(Modifier.height(16.dp))
@@ -250,39 +240,13 @@ fun VoiceScreen(onClose: () -> Unit) {
             }
         }
 
-        // نص المحادثة أسفل
-        if (messages.isNotEmpty()) {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)
-            ) {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(messages) { msg ->
-                        val isUser = msg.role == "user"
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (isUser) primary.copy(alpha = 0.15f)
-                                else secondary.copy(alpha = 0.12f),
-                                modifier = Modifier.widthIn(max = 280.dp)
-                            ) {
-                                Text(
-                                    text = msg.text,
-                                    modifier = Modifier.padding(10.dp),
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
-                        }
-                    }
-                }
+        // زر اختبار الصوت
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.Center
+        ) {
+            TextButton(onClick = { vm.testTts() }) {
+                Text("اختبار الصوت")
             }
         }
 
