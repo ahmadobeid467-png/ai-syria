@@ -117,8 +117,8 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
         state.value = State.LISTENING
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-SA")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-SA")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-SY")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-SY")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
