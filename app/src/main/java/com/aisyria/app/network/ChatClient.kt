@@ -30,13 +30,11 @@ object ChatClient {
     private const val POLL_BASE = "https://text.pollinations.ai"
 
     fun streamChat(messages: List<ChatMsg>, apiKey: String, onDelta: (String) -> Unit): ChatOutcome {
-        return if (apiKey.isNotBlank()) githubModelsStream(messages, apiKey, onDelta)
-        else pollinationsStream(messages, onDelta)
+        return pollinationsStream(messages, apiKey, onDelta)
     }
 
     fun chatOnce(messages: List<ChatMsg>, apiKey: String, maxTokens: Int = 16): ChatOutcome {
-        return if (apiKey.isNotBlank()) githubModelsOnce(messages, apiKey, minOf(maxTokens, 512))
-        else pollinationsOnce(messages, maxTokens)
+        return pollinationsOnce(messages, apiKey, minOf(maxTokens, 512))
     }
 
     private fun githubModelsStream(
@@ -159,7 +157,7 @@ object ChatClient {
         else -> "خطأ HTTP $code: ${body.take(160)}"
     }
 
-    private fun pollinationsStream(messages: List<ChatMsg>, onDelta: (String) -> Unit): ChatOutcome {
+    private fun pollinationsStream(messages: List<ChatMsg>, apiKey: String, onDelta: (String) -> Unit): ChatOutcome {
         val body = JSONObject().apply {
             put("model", "openai")
             put("stream", true)
@@ -167,12 +165,12 @@ object ChatClient {
             put("messages", messages.toJson())
         }.toString()
 
-        val request = Request.Builder()
+        val rb = Request.Builder()
             .url("$POLL_BASE/openai")
             .header("Accept", "text/event-stream")
             .header("Referer", "https://aisyria.app")
-            .post(body.toRequestBody(jsonType))
-            .build()
+        if (apiKey.isNotBlank()) rb.header("Authorization", "Bearer $apiKey")
+        val request = rb.post(body.toRequestBody(jsonType)).build()
 
         return try {
             client.newCall(request).execute().use { response ->
@@ -216,7 +214,7 @@ object ChatClient {
         }
     }
 
-    private fun pollinationsOnce(messages: List<ChatMsg>, maxTokens: Int): ChatOutcome {
+    private fun pollinationsOnce(messages: List<ChatMsg>, apiKey: String, maxTokens: Int): ChatOutcome {
         val body = JSONObject().apply {
             put("model", "openai")
             put("stream", false)
@@ -225,11 +223,11 @@ object ChatClient {
             put("messages", messages.toJson())
         }.toString()
 
-        val request = Request.Builder()
+        val rb = Request.Builder()
             .url("$POLL_BASE/openai")
             .header("Referer", "https://aisyria.app")
-            .post(body.toRequestBody(jsonType))
-            .build()
+        if (apiKey.isNotBlank()) rb.header("Authorization", "Bearer $apiKey")
+        val request = rb.post(body.toRequestBody(jsonType)).build()
 
         return try {
             client.newCall(request).execute().use { response ->
@@ -261,7 +259,7 @@ object ChatClient {
     }
 
     private fun pollError(code: Int, body: String): String = when (code) {
-        429 -> "انتهت الحصة المجانية مؤقتاً. أعد المحاولة بعد قليل."
+        402, 429 -> "انتهت الحصة المجانية مؤقتاً. أعد المحاولة بعد 45 ثانية."
         401, 403 -> "الخدمة رفضت الطلب. أضف مفتاحاً من الإعدادات للحصول على سرعة أعلى."
         500, 502, 503 -> "الخدمة المجانية مشغولة حالياً. أعد المحاولة."
         else -> "خطأ HTTP $code: ${body.take(160)}"
