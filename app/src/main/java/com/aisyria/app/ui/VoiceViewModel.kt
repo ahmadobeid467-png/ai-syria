@@ -2,7 +2,6 @@ package com.aisyria.app.ui
 
 import android.app.Application
 import android.content.Intent
-import android.media.AudioAttributes
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
