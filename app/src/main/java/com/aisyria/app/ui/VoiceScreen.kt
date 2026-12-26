@@ -43,7 +43,6 @@ fun VoiceScreen(onClose: () -> Unit) {
     val error by vm.error.collectAsState()
     val muted by vm.muted.collectAsState()
     val ttsAvailable by vm.ttsAvailable.collectAsState()
-    val messages by vm.messages.collectAsState()
 
     var started by remember { mutableStateOf(false) }
     var permissionGranted by remember {
@@ -71,12 +70,6 @@ fun VoiceScreen(onClose: () -> Unit) {
         }
     }
 
-    val listState = rememberLazyListState()
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
-        }
-    }
 
     // حركة الدائرة
     val infinite = rememberInfiniteTransition(label = "pulse")

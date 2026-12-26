@@ -283,8 +283,8 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
                         try { cont.resume(Unit) } catch (_: Throwable) {}
                         true
                     }
-                    prepare()
-                    start()
+                    setOnPreparedListener { it.start() }
+                    prepareAsync()
                 }
                 mediaPlayer = mp
             } catch (e: Exception) {
