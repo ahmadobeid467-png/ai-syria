@@ -40,6 +40,7 @@ fun VoiceScreen(onClose: () -> Unit) {
 
     val state by vm.state.collectAsState()
     val partial by vm.partial.collectAsState()
+    val lastRecognized by vm.lastRecognized.collectAsState()
     val error by vm.error.collectAsState()
     val muted by vm.muted.collectAsState()
     val ttsAvailable by vm.ttsAvailable.collectAsState()
@@ -207,6 +208,30 @@ fun VoiceScreen(onClose: () -> Unit) {
                     ) {
                         Text("ابدأ المحادثة")
                     }
+                }
+
+                if (state == VoiceViewModel.State.LISTENING && partial.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = partial,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 3,
+                        modifier = Modifier.padding(horizontal = 24.dp)
+                    )
+                }
+
+                if (lastRecognized.isNotBlank() && state != VoiceViewModel.State.LISTENING) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "سمعت: " + lastRecognized,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        modifier = Modifier.padding(horizontal = 24.dp)
+                    )
                 }
 
                 error?.let {
